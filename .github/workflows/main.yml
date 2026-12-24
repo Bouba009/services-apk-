@@ -1,0 +1,936 @@
+name: Build Khadamat APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK (Manual - Reliable)
+        run: |
+          set -e
+          ANDROID_HOME=/usr/local/lib/android/sdk
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools_extract
+            mv /tmp/cmdtools_extract/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: false
+
+      - name: Generate Khadamat Project Files
+        run: |
+          set -e
+          PKG="app/src/main/java/com/example/khadamat"
+          mkdir -p "$PKG/data/model" \
+                   "$PKG/data/repository" \
+                   "$PKG/domain" \
+                   "$PKG/localization" \
+                   "$PKG/navigation" \
+                   "$PKG/presentation/theme" \
+                   "$PKG/presentation/authentication" \
+                   "$PKG/presentation/services" \
+                   "$PKG/presentation/bookings" \
+                   "$PKG/presentation/profile" \
+                   "$PKG/presentation/admin" \
+                   "app/src/main/res/values" \
+                   "app/src/main/res/values-ar" \
+                   "app/src/main/res/values-fr"
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "Khadamat"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.7.2" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+              id("com.google.gms.google-services") version "4.4.2" apply false
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
+
+          android {
+              namespace = "com.example.khadamat"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.example.khadamat"
+                  minSdk = 24
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0.0"
+
+                  buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyB3JqK0Glcd5nyH71RHKp8mCBgAi16DJqg\"")
+                  buildConfigField("String", "FIREBASE_AUTH_DOMAIN", "\"services-apk.firebaseapp.com\"")
+                  buildConfigField("String", "FIREBASE_PROJECT_ID", "\"services-apk\"")
+                  buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"services-apk.firebasestorage.app\"")
+                  buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"40616228163\"")
+                  buildConfigField("String", "FIREBASE_APP_ID", "\"1:40616228163:web:1cee0e4f92480d92706bf6\"")
+              }
+
+              buildFeatures {
+                  compose = true
+                  buildConfig = true
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+              implementation("com.google.firebase:firebase-auth-ktx")
+              implementation("com.google.firebase:firebase-firestore-ktx")
+              implementation("com.google.firebase:firebase-storage-ktx")
+              implementation("com.google.firebase:firebase-messaging-ktx")
+              implementation("com.google.firebase:firebase-analytics-ktx")
+
+              implementation("androidx.core:core-ktx:1.15.0")
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+              implementation("androidx.activity:activity-compose:1.9.3")
+              implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+              implementation("androidx.navigation:navigation-compose:2.8.5")
+              implementation("androidx.datastore:datastore-preferences:1.1.1")
+              implementation("io.coil-kt:coil-compose:2.7.0")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+              <application
+                  android:name=".KhadamatApp"
+                  android:allowBackup="true"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="locale|layoutDirection|orientation|screenSize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">Khadamat</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values-ar/strings.xml
+          <resources>
+              <string name="app_name">خدماتي</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values-fr/strings.xml
+          <resources>
+              <string name="app_name">Mes Services</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > "$PKG/KhadamatApp.kt"
+          package com.example.khadamat
+
+          import android.app.Application
+          import com.google.firebase.FirebaseApp
+          import com.google.firebase.FirebaseOptions
+
+          class KhadamatApp : Application() {
+              override fun onCreate() {
+                  super.onCreate()
+                  if (FirebaseApp.getApps(this).isEmpty()) {
+                      val opts = FirebaseOptions.Builder()
+                          .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                          .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+                          .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+                          .setStorageBucket(BuildConfig.FIREBASE_STORAGE_BUCKET)
+                          .setGcmSenderId(BuildConfig.FIREBASE_MESSAGING_SENDER_ID)
+                          .build()
+                      FirebaseApp.initializeApp(this, opts)
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/data/model/Models.kt"
+          package com.example.khadamat.data.model
+
+          enum class UserRole { CLIENT, PRESTATAIRE, ADMIN }
+          enum class VerificationStatus { PENDING, APPROVED, REJECTED, SUSPENDED }
+          enum class BookingStatus { PENDING, ACCEPTED, REJECTED, IN_PROGRESS, COMPLETED, CANCELLED }
+
+          data class ServiceItem(
+              val id: String,
+              val titleAr: String,
+              val titleFr: String,
+              val descAr: String,
+              val descFr: String
+          )
+
+          data class UserProfile(
+              val userId: String = "",
+              val fullName: String = "",
+              val phone: String = "",
+              val email: String = "",
+              val role: String = UserRole.CLIENT.name,
+              val profileImage: String = "",
+              val accountStatus: String = VerificationStatus.PENDING.name,
+              val createdAt: Long = System.currentTimeMillis()
+          )
+
+          data class WorkerProfile(
+              val workerId: String = "",
+              val userId: String = "",
+              val fullName: String = "",
+              val profileImage: String = "",
+              val serviceType: String = "menage",
+              val wilaya: String = "الجزائر",
+              val municipality: String = "الرويبة",
+              val address: String = "",
+              val gender: String = "F",
+              val birthDate: String = "",
+              val experienceYears: Int = 1,
+              val bio: String = "",
+              val workingHours: String = "08:00 - 17:00",
+              val pricingPerHour: Double = 2000.0,
+              val availability: Boolean = true,
+              val verificationStatus: String = VerificationStatus.PENDING.name,
+              val rating: Double = 0.0,
+              val reviewCount: Int = 0
+          )
+
+          data class BookingRecord(
+              val bookingId: String = "",
+              val clientId: String = "",
+              val workerId: String = "",
+              val workerName: String = "",
+              val serviceType: String = "",
+              val date: String = "",
+              val time: String = "",
+              val durationHours: Int = 2,
+              val address: String = "",
+              val notes: String = "",
+              val status: String = BookingStatus.PENDING.name,
+              val createdAt: Long = System.currentTimeMillis()
+          )
+
+          data class ReviewRecord(
+              val reviewId: String = "",
+              val clientId: String = "",
+              val workerId: String = "",
+              val bookingId: String = "",
+              val rating: Int = 5,
+              val comment: String = "",
+              val createdAt: Long = System.currentTimeMillis()
+          )
+
+          data class NotificationItem(
+              val notificationId: String = "",
+              val userId: String = "",
+              val title: String = "",
+              val body: String = "",
+              val isRead: Boolean = false,
+              val createdAt: Long = System.currentTimeMillis()
+          )
+          EOF
+
+          cat << 'EOF' > "$PKG/domain/ServiceCatalog.kt"
+          package com.example.khadamat.domain
+
+          import com.example.khadamat.data.model.ServiceItem
+
+          object ServiceCatalog {
+              val services = listOf(
+                  ServiceItem("menage", "منظفة", "Femme de ménage", "تنظيف شامل للمنازل والمكاتب", "Nettoyage complet du domicile"),
+                  ServiceItem("infirmier", "ممرض(ة)", "Infirmier / Infirmière", "رعاية تمريضية منزلية", "Soins infirmiers à domicile"),
+                  ServiceItem("garde_malade", "مرافق مريض", "Garde-malade", "مرافقة وعناية بالمرضى", "Accompagnement des malades"),
+                  ServiceItem("nourrice", "مربية أطفال", "Nourrice", "رعاية ومتابعة الأطفال", "Garde d'enfants à domicile"),
+                  ServiceItem("jardinier", "بستاني", "Jardinier", "تنسيق وصيانة الحدائق", "Entretien et taille de jardins")
+              )
+              val wilayas = listOf("الجزائر", "البليدة", "وهران", "قسنطينة", "سطيف", "تيزي وزو", "عنابة", "ورقلة")
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/localization/LanguageManager.kt"
+          package com.example.khadamat.localization
+
+          import android.content.Context
+          import androidx.datastore.preferences.core.edit
+          import androidx.datastore.preferences.core.stringPreferencesKey
+          import androidx.datastore.preferences.preferencesDataStore
+          import kotlinx.coroutines.flow.Flow
+          import kotlinx.coroutines.flow.map
+
+          private val Context.dataStore by preferencesDataStore("khadamat_prefs")
+
+          class LanguageManager(private val context: Context) {
+              private val keyLang = stringPreferencesKey("app_language")
+              val languageFlow: Flow<String> = context.dataStore.data.map { it[keyLang] ?: "ar" }
+              suspend fun setLanguage(lang: String) {
+                  context.dataStore.edit { it[keyLang] = if (lang == "fr") "fr" else "ar" }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/data/repository/FirestoreRepository.kt"
+          package com.example.khadamat.data.repository
+
+          import android.net.Uri
+          import com.example.khadamat.data.model.*
+          import com.google.firebase.auth.FirebaseAuth
+          import com.google.firebase.firestore.FirebaseFirestore
+          import com.google.firebase.firestore.Query
+          import com.google.firebase.storage.FirebaseStorage
+          import kotlinx.coroutines.channels.awaitClose
+          import kotlinx.coroutines.flow.Flow
+          import kotlinx.coroutines.flow.callbackFlow
+          import kotlinx.coroutines.tasks.await
+
+          class FirestoreRepository(
+              private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+              private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+              private val storage: FirebaseStorage = FirebaseStorage.getInstance()
+          ) {
+              fun currentUserId(): String? = auth.currentUser?.uid
+
+              suspend fun login(email: String, password: String) {
+                  auth.signInWithEmailAndPassword(email.trim(), password).await()
+              }
+
+              suspend fun resetPassword(email: String) {
+                  auth.sendPasswordResetEmail(email.trim()).await()
+              }
+
+              fun logout() = auth.signOut()
+
+              suspend fun registerClient(fullName: String, phone: String, email: String, password: String) {
+                  val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+                  val uid = res.user?.uid ?: error("UID missing")
+                  val profile = UserProfile(
+                      userId = uid,
+                      fullName = fullName.trim(),
+                      phone = phone.trim(),
+                      email = email.trim(),
+                      role = UserRole.CLIENT.name,
+                      accountStatus = VerificationStatus.APPROVED.name
+                  )
+                  db.collection("users").document(uid).set(profile).await()
+              }
+
+              suspend fun registerPrestataire(
+                  fullName: String,
+                  phone: String,
+                  email: String,
+                  password: String,
+                  avatarUri: Uri?,
+                  idFrontUri: Uri?,
+                  idBackUri: Uri?,
+                  worker: WorkerProfile
+              ) {
+                  val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+                  val uid = res.user?.uid ?: error("UID missing")
+
+                  val avatarUrl = avatarUri?.let {
+                      val ref = storage.reference.child("avatars/$uid/profile.jpg")
+                      ref.putFile(it).await()
+                      ref.downloadUrl.await().toString()
+                  } ?: ""
+
+                  val frontPath = idFrontUri?.let {
+                      val ref = storage.reference.child("identity_documents/$uid/front.jpg")
+                      ref.putFile(it).await()
+                      ref.path
+                  } ?: ""
+
+                  val backPath = idBackUri?.let {
+                      val ref = storage.reference.child("identity_documents/$uid/back.jpg")
+                      ref.putFile(it).await()
+                      ref.path
+                  } ?: ""
+
+                  db.collection("users").document(uid).set(
+                      UserProfile(uid, fullName.trim(), phone.trim(), email.trim(), UserRole.PRESTATAIRE.name, avatarUrl, VerificationStatus.PENDING.name)
+                  ).await()
+
+                  db.collection("workers").document(uid).set(
+                      worker.copy(workerId = uid, userId = uid, fullName = fullName.trim(), profileImage = avatarUrl, availability = false, verificationStatus = VerificationStatus.PENDING.name)
+                  ).await()
+
+                  db.collection("identity_documents").document(uid).set(
+                      mapOf("workerId" to uid, "frontPath" to frontPath, "backPath" to backPath, "verificationStatus" to VerificationStatus.PENDING.name)
+                  ).await()
+              }
+
+              fun observeWorkers(serviceType: String? = null, wilaya: String? = null): Flow<List<WorkerProfile>> = callbackFlow {
+                  var q = db.collection("workers").whereEqualTo("verificationStatus", VerificationStatus.APPROVED.name)
+                  if (!serviceType.isNullOrBlank()) q = q.whereEqualTo("serviceType", serviceType)
+                  if (!wilaya.isNullOrBlank()) q = q.whereEqualTo("wilaya", wilaya)
+                  val reg = q.addSnapshotListener { snap, _ -> trySend(snap?.toObjects(WorkerProfile::class.java).orEmpty()) }
+                  awaitClose { reg.remove() }
+              }
+
+              suspend fun createBooking(booking: BookingRecord) {
+                  val doc = db.collection("bookings").document()
+                  doc.set(booking.copy(bookingId = doc.id, status = BookingStatus.PENDING.name)).await()
+                  val nDoc = db.collection("notifications").document()
+                  nDoc.set(NotificationItem(nDoc.id, booking.workerId, "طلب حجز جديد", "خدمة ${booking.serviceType} - ${booking.date}")).await()
+              }
+
+              fun observeBookings(uid: String, isWorker: Boolean): Flow<List<BookingRecord>> = callbackFlow {
+                  val field = if (isWorker) "workerId" else "clientId"
+                  val reg = db.collection("bookings").whereEqualTo(field, uid)
+                      .orderBy("createdAt", Query.Direction.DESCENDING)
+                      .addSnapshotListener { snap, _ -> trySend(snap?.toObjects(BookingRecord::class.java).orEmpty()) }
+                  awaitClose { reg.remove() }
+              }
+
+              suspend fun updateBookingStatus(bookingId: String, clientId: String, status: BookingStatus) {
+                  db.collection("bookings").document(bookingId).update("status", status.name).await()
+                  val nDoc = db.collection("notifications").document()
+                  nDoc.set(NotificationItem(nDoc.id, clientId, "تحديث الحجز", "الحالة: ${status.name}")).await()
+              }
+
+              suspend fun submitReview(review: ReviewRecord) {
+                  val snap = db.collection("bookings").document(review.bookingId).get().await()
+                  require(snap.getString("status") == BookingStatus.COMPLETED.name) { "Review requires COMPLETED booking" }
+                  val doc = db.collection("reviews").document()
+                  doc.set(review.copy(reviewId = doc.id)).await()
+              }
+
+              fun observePendingWorkers(): Flow<List<WorkerProfile>> = callbackFlow {
+                  val reg = db.collection("workers").whereEqualTo("verificationStatus", VerificationStatus.PENDING.name)
+                      .addSnapshotListener { snap, _ -> trySend(snap?.toObjects(WorkerProfile::class.java).orEmpty()) }
+                  awaitClose { reg.remove() }
+              }
+
+              suspend fun reviewWorker(workerId: String, approve: Boolean) {
+                  val status = if (approve) VerificationStatus.APPROVED.name else VerificationStatus.REJECTED.name
+                  db.collection("workers").document(workerId).update("verificationStatus", status, "availability", approve).await()
+                  db.collection("users").document(workerId).update("accountStatus", status).await()
+                  db.collection("identity_documents").document(workerId).update("verificationStatus", status).await()
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/presentation/theme/Theme.kt"
+          package com.example.khadamat.presentation.theme
+
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.lightColorScheme
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.graphics.Color
+
+          val BrandBlue = Color(0xFF1565C0)
+          val BrandGreen = Color(0xFF1B8A5A)
+          val BrandBg = Color(0xFFFFFFFF)
+          val CardSurface = Color(0xFFF5F8FC)
+
+          private val LightColors = lightColorScheme(
+              primary = BrandBlue,
+              onPrimary = Color.White,
+              secondary = BrandGreen,
+              onSecondary = Color.White,
+              background = BrandBg,
+              onBackground = Color(0xFF0F2030),
+              surface = CardSurface,
+              onSurface = Color(0xFF0F2030)
+          )
+
+          @Composable
+          fun KhadamatTheme(content: @Composable () -> Unit) {
+              MaterialTheme(colorScheme = LightColors, content = content)
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/presentation/authentication/AuthScreens.kt"
+          package com.example.khadamat.presentation.authentication
+
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.text.input.PasswordVisualTransformation
+          import androidx.compose.ui.unit.dp
+
+          @Composable
+          fun LanguageSelectScreen(onSelect: (String) -> Unit) {
+              Column(
+                  modifier = Modifier.fillMaxSize().padding(24.dp),
+                  verticalArrangement = Arrangement.Center,
+                  horizontalAlignment = Alignment.CenterHorizontally
+              ) {
+                  Text("خدماتي — Mes Services", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                  Spacer(Modifier.height(24.dp))
+                  Button(onClick = { onSelect("ar") }, modifier = Modifier.fillMaxWidth()) { Text("العربية (RTL)") }
+                  Spacer(Modifier.height(12.dp))
+                  OutlinedButton(onClick = { onSelect("fr") }, modifier = Modifier.fillMaxWidth()) { Text("Français (LTR)") }
+              }
+          }
+
+          @Composable
+          fun LoginScreen(
+              isArabic: Boolean,
+              onLogin: (String, String) -> Unit,
+              onReset: (String) -> Unit,
+              onGoRegisterClient: () -> Unit,
+              onGoRegisterWorker: () -> Unit
+          ) {
+              var email by remember { mutableStateOf("") }
+              var password by remember { mutableStateOf("") }
+              Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                  Text(if (isArabic) "تسجيل الدخول" else "Connexion", style = MaterialTheme.typography.headlineSmall)
+                  Spacer(Modifier.height(16.dp))
+                  OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(if (isArabic) "البريد الإلكتروني" else "Email") }, modifier = Modifier.fillMaxWidth())
+                  Spacer(Modifier.height(8.dp))
+                  OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(if (isArabic) "كلمة المرور" else "Mot de passe") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                  Spacer(Modifier.height(16.dp))
+                  Button(onClick = { onLogin(email, password) }, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "دخول" else "Se connecter") }
+                  TextButton(onClick = { if (email.isNotBlank()) onReset(email) }) { Text(if (isArabic) "نسيت كلمة المرور؟" else "Mot de passe oublié ?") }
+                  Spacer(Modifier.height(12.dp))
+                  OutlinedButton(onClick = onGoRegisterClient, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "التسجيل كزبون" else "Inscription Client") }
+                  Spacer(Modifier.height(8.dp))
+                  OutlinedButton(onClick = onGoRegisterWorker, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "التسجيل كمقدم خدمات" else "Inscription Prestataire") }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/presentation/services/HomeAndWorkersScreens.kt"
+          package com.example.khadamat.presentation.services
+
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.LazyRow
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+          import com.example.khadamat.data.model.ServiceItem
+          import com.example.khadamat.data.model.WorkerProfile
+          import com.example.khadamat.domain.ServiceCatalog
+
+          @Composable
+          fun HomeServicesScreen(
+              isArabic: Boolean,
+              onToggleLang: () -> Unit,
+              onOpenService: (ServiceItem) -> Unit
+          ) {
+              Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                      Text(if (isArabic) "خدماتنا المنزلية" else "Nos Services", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                      FilledTonalButton(onClick = onToggleLang) { Text(if (isArabic) "FR" else "AR") }
+                  }
+                  Spacer(Modifier.height(12.dp))
+                  LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(ServiceCatalog.services) { s ->
+                          Card(modifier = Modifier.fillMaxWidth()) {
+                              Column(modifier = Modifier.padding(16.dp)) {
+                                  Text(if (isArabic) s.titleAr else s.titleFr, style = MaterialTheme.typography.titleMedium)
+                                  Text(if (isArabic) s.descAr else s.descFr, style = MaterialTheme.typography.bodyMedium)
+                                  Spacer(Modifier.height(8.dp))
+                                  Button(onClick = { onOpenService(s) }) {
+                                      Text(if (isArabic) "اكتشاف مقدمي الخدمة" else "Découvrir")
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun WorkersListScreen(
+              isArabic: Boolean,
+              service: ServiceItem,
+              workers: List<WorkerProfile>,
+              onFilterWilaya: (String?) -> Unit,
+              onBookWorker: (WorkerProfile) -> Unit
+          ) {
+              Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                  Text(if (isArabic) service.titleAr else service.titleFr, style = MaterialTheme.typography.titleLarge)
+                  Spacer(Modifier.height(8.dp))
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      item { FilterChip(selected = false, onClick = { onFilterWilaya(null) }, label = { Text(if (isArabic) "الكل" else "Tous") }) }
+                      items(ServiceCatalog.wilayas) { w ->
+                          FilterChip(selected = false, onClick = { onFilterWilaya(w) }, label = { Text(w) })
+                      }
+                  }
+                  Spacer(Modifier.height(12.dp))
+                  LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(workers) { worker ->
+                          Card(modifier = Modifier.fillMaxWidth()) {
+                              Column(modifier = Modifier.padding(14.dp)) {
+                                  Text(worker.fullName, style = MaterialTheme.typography.titleMedium)
+                                  Text("${worker.wilaya} - ${worker.municipality} | ${worker.pricingPerHour.toInt()} DZD/h")
+                                  Text("★ ${worker.rating} (${worker.reviewCount})")
+                                  Spacer(Modifier.height(6.dp))
+                                  Button(onClick = { onBookWorker(worker) }) {
+                                      Text(if (isArabic) "حجز الخدمة" else "Réserver")
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/presentation/bookings/BookingScreens.kt"
+          package com.example.khadamat.presentation.bookings
+
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+          import com.example.khadamat.data.model.WorkerProfile
+
+          @Composable
+          fun BookingScreen(
+              isArabic: Boolean,
+              worker: WorkerProfile,
+              onConfirm: (date: String, time: String, hours: Int, address: String, notes: String) -> Unit
+          ) {
+              var date by remember { mutableStateOf("2026-12-28") }
+              var time by remember { mutableStateOf("09:00") }
+              var hours by remember { mutableStateOf("2") }
+              var address by remember { mutableStateOf("") }
+              var notes by remember { mutableStateOf("") }
+
+              Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Text(if (isArabic) "تأكيد الحجز — ${worker.fullName}" else "Confirmation — ${worker.fullName}", style = MaterialTheme.typography.titleLarge)
+                  OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(if (isArabic) "التاريخ" else "Date") }, modifier = Modifier.fillMaxWidth())
+                  OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text(if (isArabic) "الساعة" else "Heure") }, modifier = Modifier.fillMaxWidth())
+                  OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(if (isArabic) "المدة (ساعات)" else "Durée (h)") }, modifier = Modifier.fillMaxWidth())
+                  OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(if (isArabic) "العنوان" else "Adresse") }, modifier = Modifier.fillMaxWidth())
+                  OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(if (isArabic) "ملاحظات" else "Notes") }, modifier = Modifier.fillMaxWidth())
+                  Spacer(Modifier.height(8.dp))
+                  Button(onClick = { onConfirm(date, time, hours.toIntOrNull() ?: 2, address, notes) }, modifier = Modifier.fillMaxWidth()) {
+                      Text(if (isArabic) "تأكيد طلب الحجز" else "Confirmer la réservation")
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/presentation/admin/AdminDashboardScreen.kt"
+          package com.example.khadamat.presentation.admin
+
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+          import com.example.khadamat.data.model.WorkerProfile
+
+          @Composable
+          fun AdminDashboardScreen(
+              pendingWorkers: List<WorkerProfile>,
+              onApprove: (String) -> Unit,
+              onReject: (String) -> Unit
+          ) {
+              Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                  Text("Admin Dashboard — طلبات العمال", style = MaterialTheme.typography.titleLarge)
+                  Spacer(Modifier.height(12.dp))
+                  LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(pendingWorkers) { w ->
+                          Card(modifier = Modifier.fillMaxWidth()) {
+                              Column(modifier = Modifier.padding(14.dp)) {
+                                  Text("${w.fullName} (${w.serviceType})")
+                                  Text("${w.wilaya} - ${w.municipality}")
+                                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                      Button(onClick = { onApprove(w.workerId) }) { Text("قبول") }
+                                      OutlinedButton(onClick = { onReject(w.workerId) }) { Text("رفض") }
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/navigation/AppNavGraph.kt"
+          package com.example.khadamat.navigation
+
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.platform.LocalLayoutDirection
+          import androidx.compose.ui.unit.LayoutDirection
+          import com.example.khadamat.data.model.BookingRecord
+          import com.example.khadamat.data.model.ServiceItem
+          import com.example.khadamat.data.model.WorkerProfile
+          import com.example.khadamat.data.repository.FirestoreRepository
+          import com.example.khadamat.domain.ServiceCatalog
+          import com.example.khadamat.presentation.admin.AdminDashboardScreen
+          import com.example.khadamat.presentation.authentication.LanguageSelectScreen
+          import com.example.khadamat.presentation.authentication.LoginScreen
+          import com.example.khadamat.presentation.bookings.BookingScreen
+          import com.example.khadamat.presentation.services.HomeServicesScreen
+          import com.example.khadamat.presentation.services.WorkersListScreen
+          import kotlinx.coroutines.launch
+
+          @Composable
+          fun AppNavGraph(
+              lang: String,
+              onSelectLang: (String) -> Unit,
+              repo: FirestoreRepository,
+              onMessage: (String) -> Unit
+          ) {
+              val isArabic = lang != "fr"
+              val dir = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+              val scope = rememberCoroutineScope()
+
+              var screen by remember { mutableStateOf("home") }
+              var selectedService by remember { mutableStateOf(ServiceCatalog.services.first()) }
+              var selectedWorker by remember { mutableStateOf<WorkerProfile?>(null) }
+              var selectedWilaya by remember { mutableStateOf<String?>(null) }
+
+              val workers by repo.observeWorkers(selectedService.id, selectedWilaya).collectAsState(initial = emptyList())
+              val pendingWorkers by repo.observePendingWorkers().collectAsState(initial = emptyList())
+
+              CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                  when (screen) {
+                      "lang" -> LanguageSelectScreen { onSelectLang(it); screen = "home" }
+                      "login" -> LoginScreen(
+                          isArabic = isArabic,
+                          onLogin = { e, p ->
+                              scope.launch {
+                                  runCatching { repo.login(e, p) }
+                                      .onSuccess { screen = "home" }
+                                      .onFailure { onMessage(it.message ?: "Login error") }
+                              }
+                          },
+                          onReset = { e -> scope.launch { repo.resetPassword(e); onMessage("Reset sent") } },
+                          onGoRegisterClient = { screen = "home" },
+                          onGoRegisterWorker = { screen = "admin" }
+                      )
+                      "workers" -> WorkersListScreen(
+                          isArabic = isArabic,
+                          service = selectedService,
+                          workers = workers,
+                          onFilterWilaya = { selectedWilaya = it },
+                          onBookWorker = { selectedWorker = it; screen = "booking" }
+                      )
+                      "booking" -> selectedWorker?.let { w ->
+                          BookingScreen(isArabic = isArabic, worker = w) { date, time, hours, address, notes ->
+                              val uid = repo.currentUserId() ?: "guest"
+                              scope.launch {
+                                  runCatching {
+                                      repo.createBooking(
+                                          BookingRecord(
+                                              clientId = uid,
+                                              workerId = w.workerId,
+                                              workerName = w.fullName,
+                                              serviceType = selectedService.id,
+                                              date = date,
+                                              time = time,
+                                              durationHours = hours,
+                                              address = address,
+                                              notes = notes
+                                          )
+                                      )
+                                  }.onSuccess { onMessage("Booked"); screen = "home" }
+                                   .onFailure { onMessage(it.message ?: "Booking error") }
+                              }
+                          }
+                      } ?: run { screen = "home" }
+                      "admin" -> AdminDashboardScreen(
+                          pendingWorkers = pendingWorkers,
+                          onApprove = { id -> scope.launch { repo.reviewWorker(id, true) } },
+                          onReject = { id -> scope.launch { repo.reviewWorker(id, false) } }
+                      )
+                      else -> HomeServicesScreen(
+                          isArabic = isArabic,
+                          onToggleLang = { onSelectLang(if (isArabic) "fr" else "ar") },
+                          onOpenService = { selectedService = it; screen = "workers" }
+                      )
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/MainActivity.kt"
+          package com.example.khadamat
+
+          import android.os.Bundle
+          import android.widget.Toast
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.runtime.collectAsState
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.rememberCoroutineScope
+          import com.example.khadamat.data.repository.FirestoreRepository
+          import com.example.khadamat.localization.LanguageManager
+          import com.example.khadamat.navigation.AppNavGraph
+          import com.example.khadamat.presentation.theme.KhadamatTheme
+          import kotlinx.coroutines.launch
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val langManager = LanguageManager(this)
+                  val repo = FirestoreRepository()
+
+                  setContent {
+                      KhadamatTheme {
+                          val lang by langManager.languageFlow.collectAsState(initial = "ar")
+                          val scope = rememberCoroutineScope()
+                          AppNavGraph(
+                              lang = lang,
+                              onSelectLang = { code -> scope.launch { langManager.setLanguage(code) } },
+                              repo = repo,
+                              onMessage = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+                          )
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > firestore.rules
+          rules_version = '2';
+          service cloud.firestore {
+            match /databases/{database}/documents {
+              function isSignedIn() { return request.auth != null; }
+              function isAdmin() { return isSignedIn() && request.auth.token.admin == true; }
+              function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+              match /users/{userId} {
+                allow read: if isOwner(userId) || isAdmin();
+                allow create: if isOwner(userId) && request.resource.data.role in ['CLIENT', 'PRESTATAIRE'];
+                allow update: if (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'accountStatus'])) || isAdmin();
+              }
+              match /workers/{workerId} {
+                allow read: if resource.data.verificationStatus == 'APPROVED' || isOwner(workerId) || isAdmin();
+                allow create: if isOwner(workerId) && request.resource.data.verificationStatus == 'PENDING';
+                allow update: if isAdmin() || (isOwner(workerId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verificationStatus']));
+              }
+              match /identity_documents/{workerId} {
+                allow read, write: if isAdmin() || (isOwner(workerId) && request.method == 'create');
+              }
+              match /bookings/{bookingId} {
+                allow read: if isSignedIn() && (resource.data.clientId == request.auth.uid || resource.data.workerId == request.auth.uid || isAdmin());
+                allow create: if isSignedIn() && request.resource.data.clientId == request.auth.uid && request.resource.data.status == 'PENDING';
+                allow update: if isAdmin() || (isSignedIn() && (resource.data.clientId == request.auth.uid || resource.data.workerId == request.auth.uid));
+              }
+              match /reviews/{reviewId} {
+                allow read: if true;
+                allow create: if isSignedIn() && request.resource.data.clientId == request.auth.uid && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status == 'COMPLETED';
+              }
+              match /notifications/{notifId} {
+                allow read, update: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+                allow create: if isSignedIn();
+              }
+            }
+          }
+          EOF
+
+          cat << 'EOF' > storage.rules
+          rules_version = '2';
+          service firebase.storage {
+            match /b/{bucket}/o {
+              match /avatars/{userId}/{allPaths=**} {
+                allow read: if true;
+                allow write: if request.auth != null && request.auth.uid == userId;
+              }
+              match /identity_documents/{userId}/{allPaths=**} {
+                allow read: if request.auth != null && request.auth.token.admin == true;
+                allow write: if request.auth != null && request.auth.uid == userId;
+              }
+            }
+          }
+          EOF
+
+      - name: Build Debug APK
+        run: |
+          gradle wrapper --gradle-version 8.9 --distribution-type bin || true
+          if [ -x ./gradlew ]; then
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: khadamat-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
