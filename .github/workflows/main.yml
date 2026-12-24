@@ -45,7 +45,7 @@ jobs:
           gradle-version: '8.9'
           cache-read-only: false
 
-      - name: Generate Khadamat Project Files
+      - name: Generate Khadamat Full Project
         run: |
           set -e
           PKG="app/src/main/java/com/example/khadamat"
@@ -55,9 +55,11 @@ jobs:
                    "$PKG/localization" \
                    "$PKG/navigation" \
                    "$PKG/presentation/theme" \
+                   "$PKG/presentation/components" \
                    "$PKG/presentation/authentication" \
                    "$PKG/presentation/services" \
                    "$PKG/presentation/bookings" \
+                   "$PKG/presentation/profile" \
                    "$PKG/presentation/admin" \
                    "app/src/main/res/values" \
                    "app/src/main/res/values-ar" \
@@ -111,8 +113,8 @@ jobs:
                   applicationId = "com.example.khadamat"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 1
-                  versionName = "1.0.0"
+                  versionCode = 2
+                  versionName = "1.1.0"
 
                   buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyB3JqK0Glcd5nyH71RHKp8mCBgAi16DJqg\"")
                   buildConfigField("String", "FIREBASE_AUTH_DOMAIN", "\"services-apk.firebaseapp.com\"")
@@ -161,10 +163,8 @@ jobs:
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
               <application
                   android:name=".KhadamatApp"
                   android:allowBackup="true"
@@ -185,21 +185,13 @@ jobs:
           EOF
 
           cat << 'EOF' > app/src/main/res/values/strings.xml
-          <resources>
-              <string name="app_name">Khadamat</string>
-          </resources>
+          <resources><string name="app_name">Khadamat</string></resources>
           EOF
-
           cat << 'EOF' > app/src/main/res/values-ar/strings.xml
-          <resources>
-              <string name="app_name">خدماتي</string>
-          </resources>
+          <resources><string name="app_name">خدماتي</string></resources>
           EOF
-
           cat << 'EOF' > app/src/main/res/values-fr/strings.xml
-          <resources>
-              <string name="app_name">Mes Services</string>
-          </resources>
+          <resources><string name="app_name">Mes Services</string></resources>
           EOF
 
           cat << 'EOF' > "$PKG/KhadamatApp.kt"
@@ -248,7 +240,7 @@ jobs:
               val email: String = "",
               val role: String = UserRole.CLIENT.name,
               val profileImage: String = "",
-              val accountStatus: String = VerificationStatus.PENDING.name,
+              val accountStatus: String = VerificationStatus.APPROVED.name,
               val createdAt: Long = System.currentTimeMillis()
           )
 
@@ -263,13 +255,13 @@ jobs:
               val address: String = "",
               val gender: String = "F",
               val birthDate: String = "",
-              val experienceYears: Int = 1,
+              val experienceYears: Int = 3,
               val bio: String = "",
-              val workingHours: String = "08:00 - 17:00",
+              val workingHours: String = "08:00 - 18:00",
               val pricingPerHour: Double = 2000.0,
               val availability: Boolean = true,
               val verificationStatus: String = VerificationStatus.PENDING.name,
-              val rating: Double = 0.0,
+              val rating: Double = 4.8,
               val reviewCount: Int = 0
           )
 
@@ -315,11 +307,11 @@ jobs:
 
           object ServiceCatalog {
               val services = listOf(
-                  ServiceItem("menage", "منظفة", "Femme de ménage", "تنظيف شامل للمنازل والمكاتب", "Nettoyage complet du domicile"),
-                  ServiceItem("infirmier", "ممرض(ة)", "Infirmier / Infirmière", "رعاية تمريضية منزلية", "Soins infirmiers à domicile"),
-                  ServiceItem("garde_malade", "مرافق مريض", "Garde-malade", "مرافقة وعناية بالمرضى", "Accompagnement des malades"),
-                  ServiceItem("nourrice", "مربية أطفال", "Nourrice", "رعاية ومتابعة الأطفال", "Garde d'enfants à domicile"),
-                  ServiceItem("jardinier", "بستاني", "Jardinier", "تنسيق وصيانة الحدائق", "Entretien et taille de jardins")
+                  ServiceItem("menage", "منظفة", "Femme de ménage", "تنظيف شامل واحترافي للمنازل", "Nettoyage complet du domicile"),
+                  ServiceItem("infirmier", "ممرض(ة)", "Infirmier(ère)", "رعاية تمريضية ومتابعة منزلية", "Soins infirmiers à domicile"),
+                  ServiceItem("garde_malade", "مرافق مريض", "Garde-malade", "مرافقة وعناية بالمرضى وكبار السن", "Accompagnement des malades"),
+                  ServiceItem("nourrice", "مربية أطفال", "Nourrice", "رعاية آمنة ومتابعة يومية للأطفال", "Garde d'enfants à domicile"),
+                  ServiceItem("jardinier", "بستاني", "Jardinier", "تنسيق الحدائق وتقليم الأشجار", "Entretien et taille de jardins")
               )
               val wilayas = listOf("الجزائر", "البليدة", "وهران", "قسنطينة", "سطيف", "تيزي وزو", "عنابة", "ورقلة")
           }
@@ -377,59 +369,46 @@ jobs:
 
               fun logout() = auth.signOut()
 
+              suspend fun getUserProfile(uid: String): UserProfile? =
+                  db.collection("users").document(uid).get().await().toObject(UserProfile::class.java)
+
+              suspend fun updateUserProfile(uid: String, fullName: String, phone: String) {
+                  db.collection("users").document(uid).update("fullName", fullName.trim(), "phone", phone.trim()).await()
+              }
+
               suspend fun registerClient(fullName: String, phone: String, email: String, password: String) {
                   val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
                   val uid = res.user?.uid ?: error("UID missing")
-                  val profile = UserProfile(
-                      userId = uid,
-                      fullName = fullName.trim(),
-                      phone = phone.trim(),
-                      email = email.trim(),
-                      role = UserRole.CLIENT.name,
-                      accountStatus = VerificationStatus.APPROVED.name
-                  )
-                  db.collection("users").document(uid).set(profile).await()
+                  db.collection("users").document(uid).set(
+                      UserProfile(uid, fullName.trim(), phone.trim(), email.trim(), UserRole.CLIENT.name, "", VerificationStatus.APPROVED.name)
+                  ).await()
               }
 
               suspend fun registerPrestataire(
-                  fullName: String,
-                  phone: String,
-                  email: String,
-                  password: String,
-                  avatarUri: Uri?,
-                  idFrontUri: Uri?,
-                  idBackUri: Uri?,
-                  worker: WorkerProfile
+                  fullName: String, phone: String, email: String, password: String,
+                  avatarUri: Uri?, frontUri: Uri?, backUri: Uri?, worker: WorkerProfile
               ) {
                   val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
                   val uid = res.user?.uid ?: error("UID missing")
-
                   val avatarUrl = avatarUri?.let {
-                      val ref = storage.reference.child("avatars/$uid/profile.jpg")
-                      ref.putFile(it).await()
-                      ref.downloadUrl.await().toString()
+                      val r = storage.reference.child("avatars/$uid/profile.jpg")
+                      r.putFile(it).await(); r.downloadUrl.await().toString()
                   } ?: ""
-
-                  val frontPath = idFrontUri?.let {
-                      val ref = storage.reference.child("identity_documents/$uid/front.jpg")
-                      ref.putFile(it).await()
-                      ref.path
+                  val frontPath = frontUri?.let {
+                      val r = storage.reference.child("identity_documents/$uid/front.jpg")
+                      r.putFile(it).await(); r.path
                   } ?: ""
-
-                  val backPath = idBackUri?.let {
-                      val ref = storage.reference.child("identity_documents/$uid/back.jpg")
-                      ref.putFile(it).await()
-                      ref.path
+                  val backPath = backUri?.let {
+                      val r = storage.reference.child("identity_documents/$uid/back.jpg")
+                      r.putFile(it).await(); r.path
                   } ?: ""
 
                   db.collection("users").document(uid).set(
                       UserProfile(uid, fullName.trim(), phone.trim(), email.trim(), UserRole.PRESTATAIRE.name, avatarUrl, VerificationStatus.PENDING.name)
                   ).await()
-
                   db.collection("workers").document(uid).set(
                       worker.copy(workerId = uid, userId = uid, fullName = fullName.trim(), profileImage = avatarUrl, availability = false, verificationStatus = VerificationStatus.PENDING.name)
                   ).await()
-
                   db.collection("identity_documents").document(uid).set(
                       mapOf("workerId" to uid, "frontPath" to frontPath, "backPath" to backPath, "verificationStatus" to VerificationStatus.PENDING.name)
                   ).await()
@@ -443,11 +422,43 @@ jobs:
                   awaitClose { reg.remove() }
               }
 
+              suspend fun setWorkerAvailability(workerId: String, available: Boolean) {
+                  db.collection("workers").document(workerId).update("availability", available).await()
+              }
+
               suspend fun createBooking(booking: BookingRecord) {
                   val doc = db.collection("bookings").document()
                   doc.set(booking.copy(bookingId = doc.id, status = BookingStatus.PENDING.name)).await()
-                  val nDoc = db.collection("notifications").document()
-                  nDoc.set(NotificationItem(nDoc.id, booking.workerId, "طلب حجز جديد", "خدمة ${booking.serviceType} - ${booking.date}")).await()
+                  val n = db.collection("notifications").document()
+                  n.set(NotificationItem(n.id, booking.workerId, "طلب حجز جديد", "${booking.serviceType} - ${booking.date} ${booking.time}")).await()
+              }
+
+              fun observeBookings(uid: String, isWorker: Boolean): Flow<List<BookingRecord>> = callbackFlow {
+                  val field = if (isWorker) "workerId" else "clientId"
+                  val reg = db.collection("bookings").whereEqualTo(field, uid)
+                      .orderBy("createdAt", Query.Direction.DESCENDING)
+                      .addSnapshotListener { snap, _ -> trySend(snap?.toObjects(BookingRecord::class.java).orEmpty()) }
+                  awaitClose { reg.remove() }
+              }
+
+              suspend fun updateBookingStatus(bookingId: String, targetUserId: String, status: BookingStatus) {
+                  db.collection("bookings").document(bookingId).update("status", status.name).await()
+                  val n = db.collection("notifications").document()
+                  n.set(NotificationItem(n.id, targetUserId, "تحديث الحجز", "الحالة الجديدة: ${status.name}")).await()
+              }
+
+              fun observeNotifications(uid: String): Flow<List<NotificationItem>> = callbackFlow {
+                  val reg = db.collection("notifications").whereEqualTo("userId", uid)
+                      .orderBy("createdAt", Query.Direction.DESCENDING)
+                      .addSnapshotListener { snap, _ -> trySend(snap?.toObjects(NotificationItem::class.java).orEmpty()) }
+                  awaitClose { reg.remove() }
+              }
+
+              suspend fun submitReview(review: ReviewRecord) {
+                  val snap = db.collection("bookings").document(review.bookingId).get().await()
+                  require(snap.getString("status") == BookingStatus.COMPLETED.name) { "COMPLETED booking required" }
+                  val doc = db.collection("reviews").document()
+                  doc.set(review.copy(reviewId = doc.id)).await()
               }
 
               fun observePendingWorkers(): Flow<List<WorkerProfile>> = callbackFlow {
@@ -457,10 +468,10 @@ jobs:
               }
 
               suspend fun reviewWorker(workerId: String, approve: Boolean) {
-                  val status = if (approve) VerificationStatus.APPROVED.name else VerificationStatus.REJECTED.name
-                  db.collection("workers").document(workerId).update("verificationStatus", status, "availability", approve).await()
-                  db.collection("users").document(workerId).update("accountStatus", status).await()
-                  db.collection("identity_documents").document(workerId).update("verificationStatus", status).await()
+                  val st = if (approve) VerificationStatus.APPROVED.name else VerificationStatus.REJECTED.name
+                  db.collection("workers").document(workerId).update("verificationStatus", st, "availability", approve).await()
+                  db.collection("users").document(workerId).update("accountStatus", st).await()
+                  db.collection("identity_documents").document(workerId).update("verificationStatus", st).await()
               }
           }
           EOF
@@ -473,57 +484,179 @@ jobs:
           import androidx.compose.runtime.Composable
           import androidx.compose.ui.graphics.Color
 
-          val BrandBlue = Color(0xFF1565C0)
-          val BrandGreen = Color(0xFF1B8A5A)
-          val BrandBg = Color(0xFFFFFFFF)
-          val CardSurface = Color(0xFFF5F8FC)
+          val RoyalBlue = Color(0xFF1565C0)
+          val DeepBlue = Color(0xFF0D47A1)
+          val EmeraldGreen = Color(0xFF1B8A5A)
+          val SoftBg = Color(0xFFF6F9FC)
 
-          private val LightColors = lightColorScheme(
-              primary = BrandBlue,
+          private val KhadamatColorScheme = lightColorScheme(
+              primary = RoyalBlue,
               onPrimary = Color.White,
-              secondary = BrandGreen,
+              secondary = EmeraldGreen,
               onSecondary = Color.White,
-              background = BrandBg,
+              background = Color.White,
               onBackground = Color(0xFF0F2030),
-              surface = CardSurface,
+              surface = SoftBg,
               onSurface = Color(0xFF0F2030)
           )
 
           @Composable
           fun KhadamatTheme(content: @Composable () -> Unit) {
-              MaterialTheme(colorScheme = LightColors, content = content)
+              MaterialTheme(colorScheme = KhadamatColorScheme, content = content)
+          }
+          EOF
+
+          cat << 'EOF' > "$PKG/presentation/components/CommonUi.kt"
+          package com.example.khadamat.presentation.components
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import com.example.khadamat.presentation.theme.DeepBlue
+          import com.example.khadamat.presentation.theme.RoyalBlue
+
+          @Composable
+          fun TopBrandHeader(
+              title: String,
+              subtitle: String = "",
+              isArabic: Boolean,
+              onToggleLang: () -> Unit,
+              onBack: (() -> Unit)? = null
+          ) {
+              Box(
+                  modifier = Modifier
+                      .fillMaxWidth()
+                      .background(Brush.horizontalGradient(listOf(DeepBlue, RoyalBlue)))
+                      .statusBarsPadding()
+                      .padding(horizontal = 16.dp, vertical = 14.dp)
+              ) {
+                  Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          if (onBack != null) {
+                              IconButton(onClick = onBack) {
+                                  Icon(Icons.Default.ArrowBack, contentDescription = null, tint = Color.White)
+                              }
+                          }
+                          Column {
+                              Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                              if (subtitle.isNotBlank()) {
+                                  Text(subtitle, color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodySmall)
+                              }
+                          }
+                      }
+                      Surface(shape = RoundedCornerShape(20.dp), color = Color.White.copy(alpha = 0.18f)) {
+                          TextButton(onClick = onToggleLang, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
+                              Text(if (isArabic) "عربي | FR" else "FR | عربي", color = Color.White, fontWeight = FontWeight.Bold)
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun KhadamatBottomBar(
+              currentTab: String,
+              isArabic: Boolean,
+              onSelect: (String) -> Unit
+          ) {
+              NavigationBar(containerColor = Color.White) {
+                  NavigationBarItem(
+                      selected = currentTab == "home",
+                      onClick = { onSelect("home") },
+                      icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                      label = { Text(if (isArabic) "الرئيسية" else "Accueil") }
+                  )
+                  NavigationBarItem(
+                      selected = currentTab == "search",
+                      onClick = { onSelect("search") },
+                      icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                      label = { Text(if (isArabic) "بحث" else "Recherche") }
+                  )
+                  NavigationBarItem(
+                      selected = currentTab == "bookings",
+                      onClick = { onSelect("bookings") },
+                      icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
+                      label = { Text(if (isArabic) "حجوزاتي" else "Réservations") }
+                  )
+                  NavigationBarItem(
+                      selected = currentTab == "notifications",
+                      onClick = { onSelect("notifications") },
+                      icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                      label = { Text(if (isArabic) "الإشعارات" else "Alertes") }
+                  )
+                  NavigationBarItem(
+                      selected = currentTab == "profile",
+                      onClick = { onSelect("profile") },
+                      icon = { Icon(Icons.Default.Person, contentDescription = null) },
+                      label = { Text(if (isArabic) "حسابي" else "Profil") }
+                  )
+              }
           }
           EOF
 
           cat << 'EOF' > "$PKG/presentation/authentication/AuthScreens.kt"
           package com.example.khadamat.presentation.authentication
 
+          import android.net.Uri
+          import androidx.activity.compose.rememberLauncherForActivityResult
+          import androidx.activity.result.contract.ActivityResultContracts
           import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.verticalScroll
           import androidx.compose.material3.*
           import androidx.compose.runtime.*
-          import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.text.input.PasswordVisualTransformation
           import androidx.compose.ui.unit.dp
+          import com.example.khadamat.data.model.WorkerProfile
+          import com.example.khadamat.domain.ServiceCatalog
+          import com.example.khadamat.presentation.components.TopBrandHeader
+          import com.example.khadamat.presentation.theme.EmeraldGreen
 
           @Composable
-          fun LanguageSelectScreen(onSelect: (String) -> Unit) {
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(24.dp),
-                  verticalArrangement = Arrangement.Center,
-                  horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-                  Text("خدماتي — Mes Services", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                  Spacer(Modifier.height(24.dp))
-                  Button(onClick = { onSelect("ar") }, modifier = Modifier.fillMaxWidth()) { Text("العربية (RTL)") }
-                  Spacer(Modifier.height(12.dp))
-                  OutlinedButton(onClick = { onSelect("fr") }, modifier = Modifier.fillMaxWidth()) { Text("Français (LTR)") }
+          fun LanguageWelcomeScreen(isArabic: Boolean, onChooseLang: (String) -> Unit, onContinue: () -> Unit) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader("خدماتي — Mes Services", "خدمات منزلية بكل سهولة", isArabic, { onChooseLang(if (isArabic) "fr" else "ar") })
+                  Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                      Text(if (isArabic) "اختر لغة التطبيق" else "Choisissez la langue", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                      Spacer(Modifier.height(16.dp))
+                      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                          Button(onClick = { onChooseLang("ar") }, modifier = Modifier.weight(1f)) { Text("العربية (RTL)") }
+                          OutlinedButton(onClick = { onChooseLang("fr") }, modifier = Modifier.weight(1f)) { Text("Français (LTR)") }
+                      }
+                      Spacer(Modifier.height(24.dp))
+                      Button(
+                          onClick = onContinue,
+                          shape = RoundedCornerShape(12.dp),
+                          colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                          modifier = Modifier.fillMaxWidth().height(52.dp)
+                      ) {
+                          Text(if (isArabic) "ابدأ الآن" else "Commencer")
+                      }
+                  }
               }
           }
 
           @Composable
           fun LoginScreen(
               isArabic: Boolean,
+              onToggleLang: () -> Unit,
               onLogin: (String, String) -> Unit,
               onReset: (String) -> Unit,
               onGoRegisterClient: () -> Unit,
@@ -531,19 +664,107 @@ jobs:
           ) {
               var email by remember { mutableStateOf("") }
               var password by remember { mutableStateOf("") }
-              Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-                  Text(if (isArabic) "تسجيل الدخول" else "Connexion", style = MaterialTheme.typography.headlineSmall)
-                  Spacer(Modifier.height(16.dp))
-                  OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(if (isArabic) "البريد الإلكتروني" else "Email") }, modifier = Modifier.fillMaxWidth())
-                  Spacer(Modifier.height(8.dp))
-                  OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(if (isArabic) "كلمة المرور" else "Mot de passe") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                  Spacer(Modifier.height(16.dp))
-                  Button(onClick = { onLogin(email, password) }, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "دخول" else "Se connecter") }
-                  TextButton(onClick = { if (email.isNotBlank()) onReset(email) }) { Text(if (isArabic) "نسيت كلمة المرور؟" else "Mot de passe oublié ?") }
-                  Spacer(Modifier.height(12.dp))
-                  OutlinedButton(onClick = onGoRegisterClient, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "التسجيل كزبون" else "Inscription Client") }
-                  Spacer(Modifier.height(8.dp))
-                  OutlinedButton(onClick = onGoRegisterWorker, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "التسجيل كمقدم خدمات" else "Inscription Prestataire") }
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "تسجيل الدخول" else "Connexion", "Khadamat", isArabic, onToggleLang)
+                  Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(if (isArabic) "البريد الإلكتروني" else "Email") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(if (isArabic) "كلمة المرور" else "Mot de passe") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                      Button(onClick = { onLogin(email, password) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(if (isArabic) "دخول" else "Se connecter") }
+                      TextButton(onClick = { if (email.isNotBlank()) onReset(email) }) { Text(if (isArabic) "استرجاع كلمة المرور" else "Mot de passe oublié") }
+                      HorizontalDivider()
+                      OutlinedButton(onClick = onGoRegisterClient, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "التسجيل كزبون (Client)" else "Inscription Client") }
+                      Button(onClick = onGoRegisterWorker, colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen), modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "التسجيل كمقدم خدمات (Prestataire)" else "Inscription Prestataire") }
+                  }
+              }
+          }
+
+          @Composable
+          fun RegisterClientScreen(
+              isArabic: Boolean,
+              onToggleLang: () -> Unit,
+              onBack: () -> Unit,
+              onSubmit: (String, String, String, String) -> Unit
+          ) {
+              var name by remember { mutableStateOf("") }
+              var phone by remember { mutableStateOf("") }
+              var email by remember { mutableStateOf("") }
+              var pass by remember { mutableStateOf("") }
+              var confirm by remember { mutableStateOf("") }
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "حساب زبون جديد" else "Nouveau Client", "", isArabic, onToggleLang, onBack)
+                  Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(if (isArabic) "الاسم الكامل" else "Nom complet") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(if (isArabic) "رقم الهاتف" else "Téléphone") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(if (isArabic) "البريد الإلكتروني" else "Email") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text(if (isArabic) "كلمة المرور" else "Mot de passe") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = confirm, onValueChange = { confirm = it }, label = { Text(if (isArabic) "تأكيد كلمة المرور" else "Confirmer") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                      Button(
+                          onClick = { if (pass == confirm && pass.length >= 6) onSubmit(name, phone, email, pass) },
+                          modifier = Modifier.fillMaxWidth().height(50.dp)
+                      ) { Text(if (isArabic) "إنشاء الحساب" else "Créer le compte") }
+                  }
+              }
+          }
+
+          @Composable
+          fun RegisterPrestataireScreen(
+              isArabic: Boolean,
+              onToggleLang: () -> Unit,
+              onBack: () -> Unit,
+              onSubmit: (String, String, String, String, Uri?, Uri?, Uri?, WorkerProfile) -> Unit
+          ) {
+              var name by remember { mutableStateOf("") }
+              var phone by remember { mutableStateOf("") }
+              var email by remember { mutableStateOf("") }
+              var pass by remember { mutableStateOf("") }
+              var wilaya by remember { mutableStateOf("الجزائر") }
+              var municipality by remember { mutableStateOf("") }
+              var address by remember { mutableStateOf("") }
+              var serviceType by remember { mutableStateOf("menage") }
+              var exp by remember { mutableStateOf("3") }
+              var price by remember { mutableStateOf("2000") }
+              var hours by remember { mutableStateOf("08:00 - 17:00") }
+              var bio by remember { mutableStateOf("") }
+              var avatarUri by remember { mutableStateOf<Uri?>(null) }
+              var frontUri by remember { mutableStateOf<Uri?>(null) }
+              var backUri by remember { mutableStateOf<Uri?>(null) }
+
+              val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { avatarUri = it }
+              val pickFront = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { frontUri = it }
+              val pickBack = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { backUri = it }
+
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "تسجيل مقدم خدمات" else "Inscription Prestataire", "مراجعة الإدارة", isArabic, onToggleLang, onBack)
+                  Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(if (isArabic) "الاسم واللقب" else "Nom et prénom") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(if (isArabic) "رقم الهاتف" else "Téléphone") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(if (isArabic) "البريد الإلكتروني" else "Email") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text(if (isArabic) "كلمة المرور" else "Mot de passe") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = wilaya, onValueChange = { wilaya = it }, label = { Text(if (isArabic) "الولاية" else "Wilaya") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = municipality, onValueChange = { municipality = it }, label = { Text(if (isArabic) "البلدية" else "Commune") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(if (isArabic) "العنوان" else "Adresse") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = serviceType, onValueChange = { serviceType = it }, label = { Text("Service (menage/infirmier/garde_malade/nourrice/jardinier)") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = exp, onValueChange = { exp = it }, label = { Text(if (isArabic) "سنوات الخبرة" else "Expérience") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text(if (isArabic) "السعر / ساعة (دج)" else "Tarif/h (DZD)") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(if (isArabic) "أوقات العمل" else "Horaires") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text(if (isArabic) "وصف الخبرة" else "Bio") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedButton(onClick = { pickAvatar.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (avatarUri == null) "رفع صورة شخصية" else "تم اختيار الصورة الشخصية ✓") }
+                      OutlinedButton(onClick = { pickFront.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (frontUri == null) "بطاقة الهوية (Recto)" else "Recto ✓") }
+                      OutlinedButton(onClick = { pickBack.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (backUri == null) "بطاقة الهوية (Verso)" else "Verso ✓") }
+                      Button(
+                          onClick = {
+                              val wp = WorkerProfile(
+                                  serviceType = serviceType.ifBlank { ServiceCatalog.services.first().id },
+                                  wilaya = wilaya, municipality = municipality, address = address,
+                                  experienceYears = exp.toIntOrNull() ?: 1, bio = bio, workingHours = hours,
+                                  pricingPerHour = price.toDoubleOrNull() ?: 2000.0
+                              )
+                              onSubmit(name, phone, email, pass, avatarUri, frontUri, backUri, wp)
+                          },
+                          colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                          modifier = Modifier.fillMaxWidth().height(50.dp)
+                      ) { Text(if (isArabic) "إرسال الطلب للمراجعة" else "Soumettre la demande") }
+                  }
               }
           }
           EOF
@@ -551,17 +772,25 @@ jobs:
           cat << 'EOF' > "$PKG/presentation/services/HomeAndWorkersScreens.kt"
           package com.example.khadamat.presentation.services
 
+          import androidx.compose.foundation.background
           import androidx.compose.foundation.layout.*
           import androidx.compose.foundation.lazy.LazyColumn
           import androidx.compose.foundation.lazy.LazyRow
           import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.material3.*
           import androidx.compose.runtime.*
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
           import com.example.khadamat.data.model.ServiceItem
           import com.example.khadamat.data.model.WorkerProfile
           import com.example.khadamat.domain.ServiceCatalog
+          import com.example.khadamat.presentation.components.TopBrandHeader
+          import com.example.khadamat.presentation.theme.EmeraldGreen
+          import com.example.khadamat.presentation.theme.RoyalBlue
 
           @Composable
           fun HomeServicesScreen(
@@ -569,23 +798,68 @@ jobs:
               onToggleLang: () -> Unit,
               onOpenService: (ServiceItem) -> Unit
           ) {
-              Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                      Text(if (isArabic) "خدماتنا المنزلية" else "Nos Services", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                      FilledTonalButton(onClick = onToggleLang) { Text(if (isArabic) "FR" else "AR") }
-                  }
-                  Spacer(Modifier.height(12.dp))
-                  LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                      items(ServiceCatalog.services) { s ->
-                          Card(modifier = Modifier.fillMaxWidth()) {
-                              Column(modifier = Modifier.padding(16.dp)) {
-                                  Text(if (isArabic) s.titleAr else s.titleFr, style = MaterialTheme.typography.titleMedium)
-                                  Text(if (isArabic) s.descAr else s.descFr, style = MaterialTheme.typography.bodyMedium)
-                                  Spacer(Modifier.height(8.dp))
-                                  Button(onClick = { onOpenService(s) }) {
-                                      Text(if (isArabic) "اكتشاف مقدمي الخدمة" else "Découvrir")
+              Column(modifier = Modifier.fillMaxSize().background(Color.White)) {
+                  TopBrandHeader(
+                      title = if (isArabic) "خدماتي" else "Mes Services",
+                      subtitle = if (isArabic) "الجزائر، الجزائر العاصمة" else "Alger, Algérie",
+                      isArabic = isArabic,
+                      onToggleLang = onToggleLang
+                  )
+                  LazyColumn(
+                      contentPadding = PaddingValues(16.dp),
+                      verticalArrangement = Arrangement.spacedBy(12.dp)
+                  ) {
+                      item {
+                          Box(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .background(Brush.horizontalGradient(listOf(RoyalBlue, EmeraldGreen)), RoundedCornerShape(18.dp))
+                                  .padding(18.dp)
+                          ) {
+                              Column {
+                                  Text(
+                                      if (isArabic) "خدمات منزلية بجودة عالية" else "Services à domicile de qualité",
+                                      color = Color.White,
+                                      style = MaterialTheme.typography.titleLarge,
+                                      fontWeight = FontWeight.Bold
+                                  )
+                                  Spacer(Modifier.height(6.dp))
+                                  Text(
+                                      if (isArabic) "عمال موثوقون وحجز سريع في ولايتك" else "Prestataires vérifiés et réservation rapide",
+                                      color = Color.White.copy(alpha = 0.9f)
+                                  )
+                                  Spacer(Modifier.height(10.dp))
+                                  Button(
+                                      onClick = { onOpenService(ServiceCatalog.services.first()) },
+                                      colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = RoyalBlue)
+                                  ) { Text(if (isArabic) "احجز الآن" else "Réserver") }
+                              }
+                          }
+                      }
+                      item {
+                          Text(if (isArabic) "خدماتنا" else "Nos Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                      }
+                      items(ServiceCatalog.services.chunked(2)) { row ->
+                          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                              row.forEach { s ->
+                                  Card(
+                                      shape = RoundedCornerShape(16.dp),
+                                      colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F8FC)),
+                                      modifier = Modifier.weight(1f)
+                                  ) {
+                                      Column(modifier = Modifier.padding(14.dp)) {
+                                          Text(if (isArabic) s.titleAr else s.titleFr, fontWeight = FontWeight.Bold, color = RoyalBlue)
+                                          Text(if (isArabic) s.titleFr else s.titleAr, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                          Spacer(Modifier.height(8.dp))
+                                          Button(
+                                              onClick = { onOpenService(s) },
+                                              colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                                              modifier = Modifier.fillMaxWidth()
+                                          ) { Text(if (isArabic) "اكتشاف" else "Voir") }
+                                      }
                                   }
                               }
+                              if (row.size == 1) Spacer(Modifier.weight(1f))
                           }
                       }
                   }
@@ -597,29 +871,40 @@ jobs:
               isArabic: Boolean,
               service: ServiceItem,
               workers: List<WorkerProfile>,
+              selectedWilaya: String?,
               onFilterWilaya: (String?) -> Unit,
-              onBookWorker: (WorkerProfile) -> Unit
+              onToggleLang: () -> Unit,
+              onBack: () -> Unit,
+              onSelectWorker: (WorkerProfile) -> Unit
           ) {
-              Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                  Text(if (isArabic) service.titleAr else service.titleFr, style = MaterialTheme.typography.titleLarge)
-                  Spacer(Modifier.height(8.dp))
-                  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                      item { FilterChip(selected = false, onClick = { onFilterWilaya(null) }, label = { Text(if (isArabic) "الكل" else "Tous") }) }
-                      items(ServiceCatalog.wilayas) { w ->
-                          FilterChip(selected = false, onClick = { onFilterWilaya(w) }, label = { Text(w) })
+              var query by remember { mutableStateOf("") }
+              val filtered = workers.filter {
+                  query.isBlank() || it.fullName.contains(query, true) || it.municipality.contains(query, true)
+              }
+              Column(modifier = Modifier.fillMaxSize().background(Color.White)) {
+                  TopBrandHeader(if (isArabic) service.titleAr else service.titleFr, service.titleFr, isArabic, onToggleLang, onBack)
+                  Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text(if (isArabic) "ابحث عن عامل..." else "Rechercher...") }, modifier = Modifier.fillMaxWidth())
+                      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                          item { FilterChip(selected = selectedWilaya == null, onClick = { onFilterWilaya(null) }, label = { Text(if (isArabic) "الكل" else "Tous") }) }
+                          items(ServiceCatalog.wilayas) { w ->
+                              FilterChip(selected = selectedWilaya == w, onClick = { onFilterWilaya(w) }, label = { Text(w) })
+                          }
                       }
-                  }
-                  Spacer(Modifier.height(12.dp))
-                  LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                      items(workers) { worker ->
-                          Card(modifier = Modifier.fillMaxWidth()) {
-                              Column(modifier = Modifier.padding(14.dp)) {
-                                  Text(worker.fullName, style = MaterialTheme.typography.titleMedium)
-                                  Text("${worker.wilaya} - ${worker.municipality} | ${worker.pricingPerHour.toInt()} DZD/h")
-                                  Text("★ ${worker.rating} (${worker.reviewCount})")
-                                  Spacer(Modifier.height(6.dp))
-                                  Button(onClick = { onBookWorker(worker) }) {
-                                      Text(if (isArabic) "حجز الخدمة" else "Réserver")
+                      LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                          items(filtered) { w ->
+                              Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                  Column(modifier = Modifier.padding(14.dp)) {
+                                      Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                          Text(w.fullName, fontWeight = FontWeight.Bold)
+                                          Text("★ ${w.rating} (${w.reviewCount})", color = Color(0xFFD98200))
+                                      }
+                                      Text("${w.wilaya} - ${w.municipality} | ${w.experienceYears} ${if (isArabic) "سنوات خبرة" else "ans"}")
+                                      Text("${w.pricingPerHour.toInt()} دج / ساعة", color = RoyalBlue, fontWeight = FontWeight.Bold)
+                                      Spacer(Modifier.height(8.dp))
+                                      Button(onClick = { onSelectWorker(w) }, colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen), modifier = Modifier.fillMaxWidth()) {
+                                          Text(if (isArabic) "عرض الملف والحجز" else "Profil & Réserver")
+                                      }
                                   }
                               }
                           }
@@ -629,20 +914,30 @@ jobs:
           }
           EOF
 
-          cat << 'EOF' > "$PKG/presentation/bookings/BookingScreens.kt"
+          cat << 'EOF' > "$PKG/presentation/bookings/BookingAndHistoryScreens.kt"
           package com.example.khadamat.presentation.bookings
 
           import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.material3.*
           import androidx.compose.runtime.*
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
+          import com.example.khadamat.data.model.BookingRecord
+          import com.example.khadamat.data.model.BookingStatus
           import com.example.khadamat.data.model.WorkerProfile
+          import com.example.khadamat.presentation.components.TopBrandHeader
+          import com.example.khadamat.presentation.theme.EmeraldGreen
 
           @Composable
           fun BookingScreen(
               isArabic: Boolean,
               worker: WorkerProfile,
+              onToggleLang: () -> Unit,
+              onBack: () -> Unit,
               onConfirm: (date: String, time: String, hours: Int, address: String, notes: String) -> Unit
           ) {
               var date by remember { mutableStateOf("2026-12-28") }
@@ -650,52 +945,146 @@ jobs:
               var hours by remember { mutableStateOf("2") }
               var address by remember { mutableStateOf("") }
               var notes by remember { mutableStateOf("") }
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "تأكيد الحجز" else "Confirmer", worker.fullName, isArabic, onToggleLang, onBack)
+                  Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                          Column(modifier = Modifier.padding(14.dp)) {
+                              Text(worker.fullName, fontWeight = FontWeight.Bold)
+                              Text("${worker.wilaya} • ★ ${worker.rating} • ${worker.pricingPerHour.toInt()} دج/ساعة")
+                          }
+                      }
+                      OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(if (isArabic) "التاريخ" else "Date") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text(if (isArabic) "الساعة" else "Heure") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(if (isArabic) "المدة (ساعات)" else "Durée") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(if (isArabic) "العنوان" else "Adresse") }, modifier = Modifier.fillMaxWidth())
+                      OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(if (isArabic) "ملاحظات" else "Notes") }, modifier = Modifier.fillMaxWidth())
+                      Button(
+                          onClick = { onConfirm(date, time, hours.toIntOrNull() ?: 2, address, notes) },
+                          colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                          modifier = Modifier.fillMaxWidth().height(52.dp)
+                      ) { Text(if (isArabic) "تأكيد الحجز" else "Confirmer la réservation") }
+                  }
+              }
+          }
 
-              Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Text(if (isArabic) "تأكيد الحجز — ${worker.fullName}" else "Confirmation — ${worker.fullName}", style = MaterialTheme.typography.titleLarge)
-                  OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(if (isArabic) "التاريخ" else "Date") }, modifier = Modifier.fillMaxWidth())
-                  OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text(if (isArabic) "الساعة" else "Heure") }, modifier = Modifier.fillMaxWidth())
-                  OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(if (isArabic) "المدة (ساعات)" else "Durée (h)") }, modifier = Modifier.fillMaxWidth())
-                  OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(if (isArabic) "العنوان" else "Adresse") }, modifier = Modifier.fillMaxWidth())
-                  OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(if (isArabic) "ملاحظات" else "Notes") }, modifier = Modifier.fillMaxWidth())
-                  Spacer(Modifier.height(8.dp))
-                  Button(onClick = { onConfirm(date, time, hours.toIntOrNull() ?: 2, address, notes) }, modifier = Modifier.fillMaxWidth()) {
-                      Text(if (isArabic) "تأكيد طلب الحجز" else "Confirmer la réservation")
+          @Composable
+          fun BookingsListScreen(
+              isArabic: Boolean,
+              bookings: List<BookingRecord>,
+              onToggleLang: () -> Unit,
+              onUpdateStatus: (BookingRecord, BookingStatus) -> Unit,
+              onReviewCompleted: (BookingRecord, Int, String) -> Unit
+          ) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "حجوزاتي" else "Mes Réservations", "", isArabic, onToggleLang)
+                  LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(bookings) { b ->
+                          Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                              Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                  Text("${b.serviceType} — ${b.workerName}", fontWeight = FontWeight.Bold)
+                                  Text("${b.date} | ${b.time} | ${b.durationHours}h")
+                                  Text("${if (isArabic) "الحالة" else "Statut"}: ${b.status}")
+                                  if (b.status == BookingStatus.PENDING.name) {
+                                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                          Button(onClick = { onUpdateStatus(b, BookingStatus.ACCEPTED) }) { Text(if (isArabic) "قبول" else "Accepter") }
+                                          OutlinedButton(onClick = { onUpdateStatus(b, BookingStatus.REJECTED) }) { Text(if (isArabic) "رفض" else "Refuser") }
+                                      }
+                                  }
+                                  if (b.status == BookingStatus.COMPLETED.name) {
+                                      Button(onClick = { onReviewCompleted(b, 5, "خدمة ممتازة") }) {
+                                          Text(if (isArabic) "تقييم 5★" else "Noter 5★")
+                                      }
+                                  }
+                              }
+                          }
+                      }
                   }
               }
           }
           EOF
 
-          cat << 'EOF' > "$PKG/presentation/admin/AdminDashboardScreen.kt"
-          package com.example.khadamat.presentation.admin
+          cat << 'EOF' > "$PKG/presentation/profile/ProfileAndAdminScreens.kt"
+          package com.example.khadamat.presentation.profile
 
           import androidx.compose.foundation.layout.*
           import androidx.compose.foundation.lazy.LazyColumn
           import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.material3.*
           import androidx.compose.runtime.Composable
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
+          import com.example.khadamat.data.model.NotificationItem
+          import com.example.khadamat.data.model.UserProfile
           import com.example.khadamat.data.model.WorkerProfile
+          import com.example.khadamat.presentation.components.TopBrandHeader
+          import com.example.khadamat.presentation.theme.EmeraldGreen
 
           @Composable
-          fun AdminDashboardScreen(
-              pendingWorkers: List<WorkerProfile>,
+          fun ProfileScreen(
+              isArabic: Boolean,
+              user: UserProfile?,
+              onToggleLang: () -> Unit,
+              onOpenLogin: () -> Unit,
+              onOpenAdmin: () -> Unit,
+              onLogout: () -> Unit
+          ) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "حسابي" else "Mon Profil", "", isArabic, onToggleLang)
+                  Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                          Column(modifier = Modifier.padding(16.dp)) {
+                              Text(user?.fullName ?: (if (isArabic) "زائر" else "Invité"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                              Text(user?.email ?: "")
+                              Text("${if (isArabic) "الدور" else "Rôle"}: ${user?.role ?: "CLIENT"}")
+                          }
+                      }
+                      Button(onClick = onOpenLogin, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "تسجيل الدخول / إنشاء حساب" else "Connexion / Inscription") }
+                      OutlinedButton(onClick = onOpenAdmin, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "لوحة الإدارة (Admin)" else "Admin Dashboard") }
+                      TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text(if (isArabic) "تسجيل الخروج" else "Déconnexion") }
+                  }
+              }
+          }
+
+          @Composable
+          fun NotificationsScreen(isArabic: Boolean, items: List<NotificationItem>, onToggleLang: () -> Unit) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "الإشعارات" else "Notifications", "", isArabic, onToggleLang)
+                  LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      items(items) { n ->
+                          Card(modifier = Modifier.fillMaxWidth()) {
+                              Column(modifier = Modifier.padding(14.dp)) {
+                                  Text(n.title, fontWeight = FontWeight.Bold)
+                                  Text(n.body)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun AdminScreen(
+              isArabic: Boolean,
+              pending: List<WorkerProfile>,
+              onToggleLang: () -> Unit,
+              onBack: () -> Unit,
               onApprove: (String) -> Unit,
               onReject: (String) -> Unit
           ) {
-              Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                  Text("Admin Dashboard — طلبات العمال", style = MaterialTheme.typography.titleLarge)
-                  Spacer(Modifier.height(12.dp))
-                  LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                      items(pendingWorkers) { w ->
+              Column(modifier = Modifier.fillMaxSize()) {
+                  TopBrandHeader(if (isArabic) "لوحة الإدارة" else "Admin", "طلبات العمال", isArabic, onToggleLang, onBack)
+                  LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(pending) { w ->
                           Card(modifier = Modifier.fillMaxWidth()) {
                               Column(modifier = Modifier.padding(14.dp)) {
-                                  Text("${w.fullName} (${w.serviceType})")
+                                  Text("${w.fullName} (${w.serviceType})", fontWeight = FontWeight.Bold)
                                   Text("${w.wilaya} - ${w.municipality}")
                                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                      Button(onClick = { onApprove(w.workerId) }) { Text("قبول") }
-                                      OutlinedButton(onClick = { onReject(w.workerId) }) { Text("رفض") }
+                                      Button(onClick = { onApprove(w.workerId) }, colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)) { Text(if (isArabic) "قبول" else "Valider") }
+                                      OutlinedButton(onClick = { onReject(w.workerId) }) { Text(if (isArabic) "رفض" else "Rejeter") }
                                   }
                               }
                           }
@@ -708,19 +1097,20 @@ jobs:
           cat << 'EOF' > "$PKG/navigation/AppNavGraph.kt"
           package com.example.khadamat.navigation
 
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.material3.Scaffold
           import androidx.compose.runtime.*
+          import androidx.compose.ui.Modifier
           import androidx.compose.ui.platform.LocalLayoutDirection
           import androidx.compose.ui.unit.LayoutDirection
-          import com.example.khadamat.data.model.BookingRecord
-          import com.example.khadamat.data.model.WorkerProfile
+          import com.example.khadamat.data.model.*
           import com.example.khadamat.data.repository.FirestoreRepository
           import com.example.khadamat.domain.ServiceCatalog
-          import com.example.khadamat.presentation.admin.AdminDashboardScreen
-          import com.example.khadamat.presentation.authentication.LanguageSelectScreen
-          import com.example.khadamat.presentation.authentication.LoginScreen
-          import com.example.khadamat.presentation.bookings.BookingScreen
-          import com.example.khadamat.presentation.services.HomeServicesScreen
-          import com.example.khadamat.presentation.services.WorkersListScreen
+          import com.example.khadamat.presentation.authentication.*
+          import com.example.khadamat.presentation.bookings.*
+          import com.example.khadamat.presentation.components.KhadamatBottomBar
+          import com.example.khadamat.presentation.profile.*
+          import com.example.khadamat.presentation.services.*
           import kotlinx.coroutines.launch
 
           @Composable
@@ -734,70 +1124,79 @@ jobs:
               val dir = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
               val scope = rememberCoroutineScope()
 
-              var screen by remember { mutableStateOf("home") }
+              var route by remember { mutableStateOf("home") }
               var selectedService by remember { mutableStateOf(ServiceCatalog.services.first()) }
               var selectedWorker by remember { mutableStateOf<WorkerProfile?>(null) }
               var selectedWilaya by remember { mutableStateOf<String?>(null) }
+              var userProfile by remember { mutableStateOf<UserProfile?>(null) }
+
+              val uid = repo.currentUserId()
+              LaunchedEffect(uid) {
+                  userProfile = uid?.let { runCatching { repo.getUserProfile(it) }.getOrNull() }
+              }
 
               val workers by repo.observeWorkers(selectedService.id, selectedWilaya).collectAsState(initial = emptyList())
-              val pendingWorkers by repo.observePendingWorkers().collectAsState(initial = emptyList())
+              val pending by repo.observePendingWorkers().collectAsState(initial = emptyList())
+              val bookings by (if (uid != null) repo.observeBookings(uid, userProfile?.role == UserRole.PRESTATAIRE.name)
+              else kotlinx.coroutines.flow.flowOf(emptyList())).collectAsState(initial = emptyList())
+              val notifications by (if (uid != null) repo.observeNotifications(uid)
+              else kotlinx.coroutines.flow.flowOf(emptyList())).collectAsState(initial = emptyList())
+
+              val showBar = route in listOf("home", "search", "bookings", "notifications", "profile")
+              val toggleLang = { onSelectLang(if (isArabic) "fr" else "ar") }
 
               CompositionLocalProvider(LocalLayoutDirection provides dir) {
-                  when (screen) {
-                      "lang" -> LanguageSelectScreen { onSelectLang(it); screen = "home" }
-                      "login" -> LoginScreen(
-                          isArabic = isArabic,
-                          onLogin = { e, p ->
-                              scope.launch {
-                                  runCatching { repo.login(e, p) }
-                                      .onSuccess { screen = "home" }
-                                      .onFailure { onMessage(it.message ?: "Login error") }
+                  Scaffold(
+                      bottomBar = {
+                          if (showBar) KhadamatBottomBar(route, isArabic) { route = it }
+                      }
+                  ) { inner ->
+                      androidx.compose.foundation.layout.Box(modifier = Modifier.padding(inner)) {
+                          when (route) {
+                              "welcome" -> LanguageWelcomeScreen(isArabic, onSelectLang) { route = "home" }
+                              "login" -> LoginScreen(
+                                  isArabic, toggleLang,
+                                  onLogin = { e, p -> scope.launch { runCatching { repo.login(e, p) }.onSuccess { route = "home" }.onFailure { onMessage(it.message ?: "Error") } } },
+                                  onReset = { e -> scope.launch { repo.resetPassword(e); onMessage("Sent") } },
+                                  onGoRegisterClient = { route = "reg_client" },
+                                  onGoRegisterWorker = { route = "reg_worker" }
+                              )
+                              "reg_client" -> RegisterClientScreen(isArabic, toggleLang, { route = "login" }) { n, ph, em, pw ->
+                                  scope.launch { runCatching { repo.registerClient(n, ph, em, pw) }.onSuccess { route = "home" }.onFailure { onMessage(it.message ?: "Error") } }
                               }
-                          },
-                          onReset = { e -> scope.launch { repo.resetPassword(e); onMessage("Reset sent") } },
-                          onGoRegisterClient = { screen = "home" },
-                          onGoRegisterWorker = { screen = "admin" }
-                      )
-                      "workers" -> WorkersListScreen(
-                          isArabic = isArabic,
-                          service = selectedService,
-                          workers = workers,
-                          onFilterWilaya = { selectedWilaya = it },
-                          onBookWorker = { selectedWorker = it; screen = "booking" }
-                      )
-                      "booking" -> selectedWorker?.let { w ->
-                          BookingScreen(isArabic = isArabic, worker = w) { date, time, hours, address, notes ->
-                              val uid = repo.currentUserId() ?: "guest"
-                              scope.launch {
-                                  runCatching {
-                                      repo.createBooking(
-                                          BookingRecord(
-                                              clientId = uid,
-                                              workerId = w.workerId,
-                                              workerName = w.fullName,
-                                              serviceType = selectedService.id,
-                                              date = date,
-                                              time = time,
-                                              durationHours = hours,
-                                              address = address,
-                                              notes = notes
-                                          )
-                                      )
-                                  }.onSuccess { onMessage("Booked"); screen = "home" }
-                                   .onFailure { onMessage(it.message ?: "Booking error") }
+                              "reg_worker" -> RegisterPrestataireScreen(isArabic, toggleLang, { route = "login" }) { n, ph, em, pw, av, fr, bk, wp ->
+                                  scope.launch { runCatching { repo.registerPrestataire(n, ph, em, pw, av, fr, bk, wp) }.onSuccess { onMessage("Pending review"); route = "login" }.onFailure { onMessage(it.message ?: "Error") } }
                               }
+                              "search", "workers" -> WorkersListScreen(
+                                  isArabic, selectedService, workers, selectedWilaya,
+                                  onFilterWilaya = { selectedWilaya = it },
+                                  onToggleLang = toggleLang,
+                                  onBack = { route = "home" },
+                                  onSelectWorker = { selectedWorker = it; route = "booking" }
+                              )
+                              "booking" -> selectedWorker?.let { w ->
+                                  BookingScreen(isArabic, w, toggleLang, { route = "workers" }) { d, t, h, addr, nt ->
+                                      scope.launch {
+                                          runCatching {
+                                              repo.createBooking(BookingRecord(clientId = uid ?: "guest", workerId = w.workerId, workerName = w.fullName, serviceType = selectedService.id, date = d, time = t, durationHours = h, address = addr, notes = nt))
+                                          }.onSuccess { onMessage("Booked"); route = "bookings" }.onFailure { onMessage(it.message ?: "Error") }
+                                      }
+                                  }
+                              } ?: run { route = "home" }
+                              "bookings" -> BookingsListScreen(
+                                  isArabic, bookings, toggleLang,
+                                  onUpdateStatus = { b, st -> scope.launch { repo.updateBookingStatus(b.bookingId, b.clientId, st) } },
+                                  onReviewCompleted = { b, r, c -> scope.launch { runCatching { repo.submitReview(ReviewRecord(clientId = uid ?: "", workerId = b.workerId, bookingId = b.bookingId, rating = r, comment = c)) }.onSuccess { onMessage("Reviewed") }.onFailure { onMessage(it.message ?: "Error") } } }
+                              )
+                              "notifications" -> NotificationsScreen(isArabic, notifications, toggleLang)
+                              "profile" -> ProfileScreen(isArabic, userProfile, toggleLang, { route = "login" }, { route = "admin" }, { repo.logout(); userProfile = null; route = "login" })
+                              "admin" -> AdminScreen(isArabic, pending, toggleLang, { route = "profile" },
+                                  onApprove = { id -> scope.launch { repo.reviewWorker(id, true) } },
+                                  onReject = { id -> scope.launch { repo.reviewWorker(id, false) } }
+                              )
+                              else -> HomeServicesScreen(isArabic, toggleLang) { s -> selectedService = s; route = "workers" }
                           }
-                      } ?: run { screen = "home" }
-                      "admin" -> AdminDashboardScreen(
-                          pendingWorkers = pendingWorkers,
-                          onApprove = { id -> scope.launch { repo.reviewWorker(id, true) } },
-                          onReject = { id -> scope.launch { repo.reviewWorker(id, false) } }
-                      )
-                      else -> HomeServicesScreen(
-                          isArabic = isArabic,
-                          onToggleLang = { onSelectLang(if (isArabic) "fr" else "ar") },
-                          onOpenService = { selectedService = it; screen = "workers" }
-                      )
+                      }
                   }
               }
           }
