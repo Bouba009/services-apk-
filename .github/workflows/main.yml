@@ -58,7 +58,6 @@ jobs:
                    "$PKG/presentation/authentication" \
                    "$PKG/presentation/services" \
                    "$PKG/presentation/bookings" \
-                   "$PKG/presentation/profile" \
                    "$PKG/presentation/admin" \
                    "app/src/main/res/values" \
                    "app/src/main/res/values-ar" \
@@ -88,7 +87,6 @@ jobs:
               id("com.android.application") version "8.7.2" apply false
               id("org.jetbrains.kotlin.android") version "2.0.21" apply false
               id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
-              id("com.google.gms.google-services") version "4.4.2" apply false
           }
           EOF
 
@@ -172,7 +170,7 @@ jobs:
                   android:allowBackup="true"
                   android:label="@string/app_name"
                   android:supportsRtl="true"
-                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
@@ -452,27 +450,6 @@ jobs:
                   nDoc.set(NotificationItem(nDoc.id, booking.workerId, "طلب حجز جديد", "خدمة ${booking.serviceType} - ${booking.date}")).await()
               }
 
-              fun observeBookings(uid: String, isWorker: Boolean): Flow<List<BookingRecord>> = callbackFlow {
-                  val field = if (isWorker) "workerId" else "clientId"
-                  val reg = db.collection("bookings").whereEqualTo(field, uid)
-                      .orderBy("createdAt", Query.Direction.DESCENDING)
-                      .addSnapshotListener { snap, _ -> trySend(snap?.toObjects(BookingRecord::class.java).orEmpty()) }
-                  awaitClose { reg.remove() }
-              }
-
-              suspend fun updateBookingStatus(bookingId: String, clientId: String, status: BookingStatus) {
-                  db.collection("bookings").document(bookingId).update("status", status.name).await()
-                  val nDoc = db.collection("notifications").document()
-                  nDoc.set(NotificationItem(nDoc.id, clientId, "تحديث الحجز", "الحالة: ${status.name}")).await()
-              }
-
-              suspend fun submitReview(review: ReviewRecord) {
-                  val snap = db.collection("bookings").document(review.bookingId).get().await()
-                  require(snap.getString("status") == BookingStatus.COMPLETED.name) { "Review requires COMPLETED booking" }
-                  val doc = db.collection("reviews").document()
-                  doc.set(review.copy(reviewId = doc.id)).await()
-              }
-
               fun observePendingWorkers(): Flow<List<WorkerProfile>> = callbackFlow {
                   val reg = db.collection("workers").whereEqualTo("verificationStatus", VerificationStatus.PENDING.name)
                       .addSnapshotListener { snap, _ -> trySend(snap?.toObjects(WorkerProfile::class.java).orEmpty()) }
@@ -735,7 +712,6 @@ jobs:
           import androidx.compose.ui.platform.LocalLayoutDirection
           import androidx.compose.ui.unit.LayoutDirection
           import com.example.khadamat.data.model.BookingRecord
-          import com.example.khadamat.data.model.ServiceItem
           import com.example.khadamat.data.model.WorkerProfile
           import com.example.khadamat.data.repository.FirestoreRepository
           import com.example.khadamat.domain.ServiceCatalog
@@ -836,7 +812,6 @@ jobs:
           import androidx.activity.compose.setContent
           import androidx.compose.runtime.collectAsState
           import androidx.compose.runtime.getValue
-          import androidx.compose.runtime.remember
           import androidx.compose.runtime.rememberCoroutineScope
           import com.example.khadamat.data.repository.FirestoreRepository
           import com.example.khadamat.localization.LanguageManager
@@ -866,61 +841,9 @@ jobs:
           }
           EOF
 
-          cat << 'EOF' > firestore.rules
-          rules_version = '2';
-          service cloud.firestore {
-            match /databases/{database}/documents {
-              function isSignedIn() { return request.auth != null; }
-              function isAdmin() { return isSignedIn() && request.auth.token.admin == true; }
-              function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
-              match /users/{userId} {
-                allow read: if isOwner(userId) || isAdmin();
-                allow create: if isOwner(userId) && request.resource.data.role in ['CLIENT', 'PRESTATAIRE'];
-                allow update: if (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'accountStatus'])) || isAdmin();
-              }
-              match /workers/{workerId} {
-                allow read: if resource.data.verificationStatus == 'APPROVED' || isOwner(workerId) || isAdmin();
-                allow create: if isOwner(workerId) && request.resource.data.verificationStatus == 'PENDING';
-                allow update: if isAdmin() || (isOwner(workerId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verificationStatus']));
-              }
-              match /identity_documents/{workerId} {
-                allow read, write: if isAdmin() || (isOwner(workerId) && request.method == 'create');
-              }
-              match /bookings/{bookingId} {
-                allow read: if isSignedIn() && (resource.data.clientId == request.auth.uid || resource.data.workerId == request.auth.uid || isAdmin());
-                allow create: if isSignedIn() && request.resource.data.clientId == request.auth.uid && request.resource.data.status == 'PENDING';
-                allow update: if isAdmin() || (isSignedIn() && (resource.data.clientId == request.auth.uid || resource.data.workerId == request.auth.uid));
-              }
-              match /reviews/{reviewId} {
-                allow read: if true;
-                allow create: if isSignedIn() && request.resource.data.clientId == request.auth.uid && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status == 'COMPLETED';
-              }
-              match /notifications/{notifId} {
-                allow read, update: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-                allow create: if isSignedIn();
-              }
-            }
-          }
-          EOF
-
-          cat << 'EOF' > storage.rules
-          rules_version = '2';
-          service firebase.storage {
-            match /b/{bucket}/o {
-              match /avatars/{userId}/{allPaths=**} {
-                allow read: if true;
-                allow write: if request.auth != null && request.auth.uid == userId;
-              }
-              match /identity_documents/{userId}/{allPaths=**} {
-                allow read: if request.auth != null && request.auth.token.admin == true;
-                allow write: if request.auth != null && request.auth.uid == userId;
-              }
-            }
-          }
-          EOF
-
       - name: Build Debug APK
         run: |
+          set -e
           gradle wrapper --gradle-version 8.9 --distribution-type bin || true
           if [ -x ./gradlew ]; then
             ./gradlew assembleDebug --no-daemon --stacktrace
