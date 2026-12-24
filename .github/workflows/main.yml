@@ -113,8 +113,8 @@ jobs:
                   applicationId = "com.example.khadamat"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 3
-                  versionName = "2.0.0"
+                  versionCode = 4
+                  versionName = "2.0.1"
 
                   buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyB3JqK0Glcd5nyH71RHKp8mCBgAi16DJqg\"")
                   buildConfigField("String", "FIREBASE_AUTH_DOMAIN", "\"services-apk.firebaseapp.com\"")
@@ -554,7 +554,8 @@ jobs:
           import androidx.compose.foundation.shape.CircleShape
           import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.material.icons.Icons
-          import androidx.compose.material.icons.outlined.*
+          import androidx.compose.material.icons.outlined.LocationOn
+          import androidx.compose.material.icons.outlined.Notifications
           import androidx.compose.material.icons.rounded.*
           import androidx.compose.material3.*
           import androidx.compose.runtime.Composable
@@ -838,9 +839,9 @@ jobs:
                       OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text(if (isArabic) "السعر / ساعة (دج)" else "Tarif/h") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                       OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text(if (isArabic) "أوقات العمل" else "Horaires") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                       OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text(if (isArabic) "وصف الخبرة" else "Bio") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
-                      OutlinedButton(onClick = { pickAvatar.launch("image/*") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (avatarUri == null) "صورة شخصية" else "صورة شخصية ✓") }
-                      OutlinedButton(onClick = { pickFront.launch("image/*") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (frontUri == null) "بطاقة الهوية (Recto)" else "Recto ✓") }
-                      OutlinedButton(onClick = { pickBack.launch("image/*") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (backUri == null) "بطاقة الهوية (Verso)" else "Verso ✓") }
+                      OutlinedButton(onClick = { pickAvatar.launch("image/*") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (avatarUri == null) "صورة شخصية" else "صورة شخصية") }
+                      OutlinedButton(onClick = { pickFront.launch("image/*") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (frontUri == null) "بطاقة الهوية (Recto)" else "Recto OK") }
+                      OutlinedButton(onClick = { pickBack.launch("image/*") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(if (backUri == null) "بطاقة الهوية (Verso)" else "Verso OK") }
                       Button(
                           onClick = {
                               val wp = WorkerProfile(
@@ -864,6 +865,7 @@ jobs:
           package com.example.khadamat.presentation.services
 
           import androidx.compose.foundation.background
+          import androidx.compose.foundation.border
           import androidx.compose.foundation.clickable
           import androidx.compose.foundation.layout.*
           import androidx.compose.foundation.lazy.LazyColumn
@@ -872,7 +874,7 @@ jobs:
           import androidx.compose.foundation.shape.CircleShape
           import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.material.icons.Icons
-          import androidx.compose.material.icons.outlined.*
+          import androidx.compose.material.icons.outlined.FavoriteBorder
           import androidx.compose.material.icons.rounded.*
           import androidx.compose.material3.*
           import androidx.compose.runtime.*
@@ -993,6 +995,12 @@ jobs:
                               ServiceCatalog.services.chunked(2).forEach { row ->
                                   Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                                       row.forEach { s ->
+                                          val svcIcon = when (s.id) {
+                                              "infirmier", "garde_malade" -> Icons.Rounded.MedicalServices
+                                              "nourrice" -> Icons.Rounded.ChildCare
+                                              "jardinier" -> Icons.Rounded.Yard
+                                              else -> Icons.Rounded.HomeRepairService
+                                          }
                                           Surface(
                                               shape = RoundedCornerShape(20.dp),
                                               color = MaterialTheme.colorScheme.surface,
@@ -1006,7 +1014,7 @@ jobs:
                                                       modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(RoyalBlue.copy(alpha = 0.10f)),
                                                       contentAlignment = Alignment.Center
                                                   ) {
-                                                      Icon(Icons.Outlined.HomeRepairService, contentDescription = null, tint = RoyalBlue)
+                                                      Icon(svcIcon, contentDescription = null, tint = RoyalBlue)
                                                   }
                                                   Spacer(Modifier.height(12.dp))
                                                   Text(if (isArabic) s.titleAr else s.titleFr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -1047,7 +1055,7 @@ jobs:
                                               Text(w.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                               Icon(Icons.Rounded.Verified, contentDescription = null, tint = FreshGreen, modifier = Modifier.size(18.dp))
                                           }
-                                          Text("${w.wilaya} · ${w.municipality}", style = MaterialTheme.typography.bodyMedium, color = MutedGray)
+                                          Text("${w.wilaya} - ${w.municipality}", style = MaterialTheme.typography.bodyMedium, color = MutedGray)
                                           Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                               Text("${w.pricingPerHour.toInt()} دج/س", color = RoyalBlue, fontWeight = FontWeight.Bold)
                                               Text(if (w.availability) (if (isArabic) "متاح" else "Disponible") else (if (isArabic) "مشغول" else "Occupé"), color = if (w.availability) FreshGreen else MutedGray, style = MaterialTheme.typography.labelMedium)
@@ -1105,9 +1113,9 @@ jobs:
                                   Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                       Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                           Text(w.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                          Text("★ ${w.rating} (${w.reviewCount})", color = FreshGreen, fontWeight = FontWeight.SemiBold)
+                                          Text("${w.rating} (${w.reviewCount})", color = FreshGreen, fontWeight = FontWeight.SemiBold)
                                       }
-                                      Text("${w.wilaya} · ${w.municipality} · ${w.experienceYears} ${if (isArabic) "سنوات" else "ans"}", color = MutedGray, style = MaterialTheme.typography.bodyMedium)
+                                      Text("${w.wilaya} - ${w.municipality} - ${w.experienceYears} ${if (isArabic) "سنوات" else "ans"}", color = MutedGray, style = MaterialTheme.typography.bodyMedium)
                                       Text("${w.pricingPerHour.toInt()} دج / ساعة", color = RoyalBlue, fontWeight = FontWeight.Bold)
                                   }
                               }
@@ -1128,7 +1136,7 @@ jobs:
               onBookNow: () -> Unit
           ) {
               Scaffold(
-                  topBar = { EditorialTopBar(worker.fullName, "${worker.wilaya} · ${worker.municipality}", isArabic, 0, onToggleLang, null, onBack) },
+                  topBar = { EditorialTopBar(worker.fullName, "${worker.wilaya} - ${worker.municipality}", isArabic, 0, onToggleLang, null, onBack) },
                   floatingActionButton = {
                       ExtendedFloatingActionButton(
                           onClick = onBookNow,
@@ -1153,7 +1161,7 @@ jobs:
                                       Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = null, tint = RoyalBlue)
                                   }
                               }
-                              Text("★ ${worker.rating} · ${worker.completedJobs} ${if (isArabic) "مهمة مكتملة" else "missions"}")
+                              Text("${worker.rating} - ${worker.completedJobs} ${if (isArabic) "مهمة مكتملة" else "missions"}")
                               Text(worker.bio.ifBlank { if (isArabic) "مختص محترف في الخدمات المنزلية." else "Professionnel qualifié." }, color = MutedGray)
                               HorizontalDivider()
                               Text("${if (isArabic) "أوقات العمل" else "Horaires"}: ${worker.workingHours}")
@@ -1221,8 +1229,8 @@ jobs:
                           6 -> Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                               Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                   Text(if (isArabic) "ملخص الحجز" else "Résumé", fontWeight = FontWeight.Bold)
-                                  Text("${worker.fullName} · $date · $time")
-                                  Text("${hours}h · $address", color = MutedGray)
+                                  Text("${worker.fullName} - $date - $time")
+                                  Text("${hours}h - $address", color = MutedGray)
                               }
                           }
                           else -> Text(if (isArabic) "راجع التفاصيل ثم أكد الحجز." else "Confirmez votre réservation.", fontWeight = FontWeight.SemiBold)
@@ -1266,8 +1274,8 @@ jobs:
                               modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
                           ) {
                               Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                  Text("${b.serviceType} · ${b.workerName}", fontWeight = FontWeight.Bold)
-                                  Text("${b.date} · ${b.time} · ${b.durationHours}h", color = MutedGray)
+                                  Text("${b.serviceType} - ${b.workerName}", fontWeight = FontWeight.Bold)
+                                  Text("${b.date} - ${b.time} - ${b.durationHours}h", color = MutedGray)
                                   Text(b.status, color = RoyalBlue, fontWeight = FontWeight.SemiBold)
                                   if (b.status == BookingStatus.PENDING.name) {
                                       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1401,8 +1409,8 @@ jobs:
                       items(pending) { w ->
                           Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                               Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                  Text("${w.fullName} · ${w.serviceType}", fontWeight = FontWeight.Bold)
-                                  Text("${w.wilaya} · ${w.municipality}", color = MutedGray)
+                                  Text("${w.fullName} - ${w.serviceType}", fontWeight = FontWeight.Bold)
+                                  Text("${w.wilaya} - ${w.municipality}", color = MutedGray)
                                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                       Button(onClick = { onApprove(w.workerId) }, colors = ButtonDefaults.buttonColors(containerColor = FreshGreen)) {
                                           Text(if (isArabic) "قبول" else "Valider")
@@ -1610,9 +1618,17 @@ jobs:
           set -e
           gradle wrapper --gradle-version 8.9 --distribution-type bin || true
           if [ -x ./gradlew ]; then
-            ./gradlew assembleDebug --no-daemon --stacktrace
+            ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log || {
+              echo "=== ROOT CAUSES ==="
+              grep -nE "e: |FAILURE:|Caused by:|Execution failed|Unresolved reference|No resource found" /tmp/gradle.log | tail -n 40 || true
+              exit 1
+            }
           else
-            gradle assembleDebug --no-daemon --stacktrace
+            gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log || {
+              echo "=== ROOT CAUSES ==="
+              grep -nE "e: |FAILURE:|Caused by:|Execution failed|Unresolved reference|No resource found" /tmp/gradle.log | tail -n 40 || true
+              exit 1
+            }
           fi
 
       - name: Upload Debug APK Artifact
